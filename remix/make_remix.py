@@ -162,7 +162,7 @@ def best_snippet(y, bt, nbeats=2, region=(0.25, 0.9)):
 
 
 def main(src, out_path):
-    songs = [load(f"{src}/m{i}.wav") for i in range(1, 6)]
+    songs = [load(f"{src}/m{i}.wav") for i in range(1, 6)]  # m1..m5 = ordem do remix
     beats = [beats_of(y) for y in songs]
     total_raw = sum(len(y) for y in songs) / SR
     T = Timeline()
@@ -172,14 +172,16 @@ def main(src, out_path):
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 1")
     y1, b1 = songs[0], beats[0]
     ibi1 = np.median(np.diff(b1))
+    start1 = max(0.0, b1[0] - 0.01)  # pula o silêncio do início do vídeo
     cut1 = b1[np.argmin(np.abs(b1 - (len(y1) / SR - 2.0)))]  # batida ~2 s antes do fim
-    T.add(fade(y1[:s(cut1)], fin=0.02, fout=0.005), t)
-    t += cut1
+    T.add(fade(y1[s(start1):s(cut1)], fin=0.01, fout=0.005), t)
+    t += cut1 - start1
 
     # Transição 1: stutter / roll (1, 1/2, 1/4, 1/8 de tempo)
     print(f"  {int(t//60)}:{t%60:05.2f}  Transição 1")
     slice_beat = y1[s(cut1 - ibi1):s(cut1)]
-    pattern = [(1, 2), (0.5, 4), (0.25, 8), (0.125, 8)]
+    # 4 tempos de roll: 1 tempo, 2x 1/2, 4x 1/4, 8x 1/8
+    pattern = [(1, 1), (0.5, 2), (0.25, 4), (0.125, 8)] if ibi1 > 0.5 else [(1, 2), (0.5, 4), (0.25, 8), (0.125, 8)]
     roll = []
     for frac, reps in pattern:
         L = s(ibi1 * frac)
@@ -257,7 +259,8 @@ def main(src, out_path):
     # ---------------- Música 5 ----------------
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 5")
     y5, b5 = songs[4], beats[4]
-    start5 = b5[0] - 0.01  # pula ~2 s de silêncio do vídeo
+    _, (lead5, _) = librosa.effects.trim(librosa.to_mono(y5.T), top_db=40)
+    start5 = lead5 / SR  # pula só o silêncio inicial do vídeo
     T.add(impact(1.6, 140, 34), t)
     cut5 = b5[-1]
     T.add(fade(y5[s(start5):s(cut5)], fin=0.005, fout=0.005), t)
