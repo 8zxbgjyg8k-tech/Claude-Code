@@ -6,7 +6,7 @@ Transições:
   1 -> 2  Stutter / roll (repete a última batida cada vez mais rápido, com filtro subindo e riser) + impacto
   2 -> 3  Echo-out (eco com filtro no último tempo, a música 3 entra por cima do eco)
   3 -> 4  Tape stop (a música "freia" como uma fita parando) - casa a queda de BPM 136 -> 96
-  4 -> 5  Rewind + recap (volta a fita e faz um recap relâmpago de 1-2-3-4) + impacto
+  4 -> 5  Rewind (volta a fita acelerando) + riser + impacto
   Final   Batida final com eco/reverb e fade
 """
 import sys
@@ -249,16 +249,10 @@ def main(src, out_path):
     T.add(rw, t - 0.05)
     t += len(rw) / SR - 0.05
 
-    # Transição 4b: recap relâmpago das músicas 1-2-3-4 (2 tempos de cada)
+    # Transição 4b: subida curta (riser) depois do rewind, chamando a última música
     print(f"  {int(t//60)}:{t%60:05.2f}  Transição 4b")
-    recap_parts = []
-    for y, b in zip(songs[:4], beats[:4]):
-        a, bb = best_snippet(y, b, nbeats=2)
-        recap_parts.append(fade(y[s(a):s(bb)], 0.004, 0.02))
-    for p in recap_parts:
-        T.add(p, t)
-        t += len(p) / SR
-    T.add(riser(1.0, level=0.04), t - 1.0)
+    T.add(riser(1.0, level=0.05), t - 0.3)
+    t += 0.7
 
     # ---------------- Música 5 ----------------
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 5")
