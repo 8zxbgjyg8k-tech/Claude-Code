@@ -4,9 +4,9 @@ Uso: python3 make_remix.py <pasta_com_m1..m5.wav> <saida.wav>
 
 Transições:
   1 -> 2  Stutter / roll (repete a última batida cada vez mais rápido, com filtro subindo e riser) + impacto
-  2 -> 3  Echo-out (eco com filtro no último tempo, a música 3 entra por cima do eco)
+  2 -> 3  Reverse/rewind (a música volta acelerando, como fita rebobinando) + impacto
   3 -> 4  Tape stop (a música "freia" como uma fita parando) - casa a queda de BPM 136 -> 96
-  4 -> 5  Rewind (volta a fita acelerando) + riser + impacto
+  4 -> 5  Echo-out (a música 4 termina em 1:07 com eco e a 5 entra por cima)
   Final   Batida final com eco/reverb e fade
 """
 import sys
@@ -204,13 +204,18 @@ def main(src, out_path):
     T.add(fade(y2[:s(cut2)], fin=0.005, fout=0.005), t)
     t += cut2
 
-    # Transição 2: echo-out no último tempo
+    # Transição 2: reverse/rewind (a música 2 "volta" acelerando, como fita rebobinando)
     print(f"  {int(t//60)}:{t%60:05.2f}  Transição 2")
-    last = y2[s(cut2):s(cut2 + ibi2)]
-    tail = echo(fade(last, 0, 0.03), delay=ibi2 * 0.75, fb=0.55, tail=3.0, lp=2500)
-    tail = fade(tail, 0, 1.5)
-    T.add(tail, t)
-    t += ibi2 * 1.5  # música 3 entra enquanto o eco ainda soa
+    rw_src = y2[s(cut2 - 5.0):s(cut2)][::-1]
+    rate = np.linspace(1.2, 6.0, s(1.4))
+    rw = varispeed(rw_src, rate)
+    rw = highpass(rw, 200)
+    rw = fade(rw, 0.01, 0.2) * 0.9
+    T.add(rw, t - 0.05)
+    t += len(rw) / SR - 0.05
+    T.add(riser(0.8, level=0.05), t - 0.5)
+    t += 0.3
+    T.add(impact(1.4, 130, 36), t)
 
     # ---------------- Música 3 ----------------
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 3")
@@ -235,33 +240,26 @@ def main(src, out_path):
     # ---------------- Música 4 ----------------
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 4")
     y4, b4 = songs[3], beats[3]
+    ibi4 = np.median(np.diff(b4))
     start4 = 0.45  # pula o início quase mudo
-    cut4 = b4[np.argmin(np.abs(b4 - (len(y4) / SR - 1.2)))]
-    T.add(fade(y4[s(start4):s(cut4)], fin=0.25, fout=0.01), t)
+    END4 = 67.0  # a música 4 termina em 1:07
+    cut4 = b4[np.argmin(np.abs(b4 - END4))]
+    T.add(fade(y4[s(start4):s(cut4)], fin=0.25, fout=0.005), t)
     t += cut4 - start4
 
-    # Transição 4a: rewind (fita voltando, acelerando)
-    print(f"  {int(t//60)}:{t%60:05.2f}  Transição 4a")
-    rw_src = y4[s(cut4 - 5.0):s(cut4)][::-1]
-    L = s(1.4)
-    rate = np.linspace(1.2, 6.0, L)
-    rw = varispeed(rw_src, rate)
-    rw = highpass(rw, 200)
-    rw = fade(rw, 0.01, 0.2) * 0.9
-    T.add(rw, t - 0.05)
-    t += len(rw) / SR - 0.05
-
-    # Transição 4b: subida curta (riser) depois do rewind, chamando a última música
-    print(f"  {int(t//60)}:{t%60:05.2f}  Transição 4b")
-    T.add(riser(1.0, level=0.05), t - 0.3)
-    t += 0.7
+    # Transição 4: echo-out (último tempo ecoando, a música 5 entra por cima do eco)
+    print(f"  {int(t//60)}:{t%60:05.2f}  Transição 4")
+    last = y4[s(cut4):s(cut4 + ibi4)]
+    tail = echo(fade(last, 0, 0.03), delay=ibi4 * 0.75, fb=0.6, tail=3.0, lp=3000)
+    tail = fade(tail, 0, 1.8) * 1.3
+    T.add(tail, t)
+    t += ibi4 * 1.0  # a música 5 começa (intro suave) enquanto o eco soa
 
     # ---------------- Música 5 ----------------
     print(f"  {int(t//60)}:{t%60:05.2f}  Música 5")
     y5, b5 = songs[4], beats[4]
     _, (lead5, _) = librosa.effects.trim(librosa.to_mono(y5.T), top_db=40)
     start5 = lead5 / SR  # pula só o silêncio inicial do vídeo
-    T.add(impact(1.6, 140, 34), t)
     cut5 = b5[-1]
     T.add(fade(y5[s(start5):s(cut5)], fin=0.005, fout=0.005), t)
     t += cut5 - start5
